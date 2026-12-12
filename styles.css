@@ -275,6 +275,9 @@ input[type="range"]::-moz-range-thumb {
 }
 .canvas-wrap.is-drop { border-color: var(--teal); box-shadow: inset 0 0 0 2px var(--teal); }
 #canvas { max-width: 100%; max-height: 100%; display: block; }
+/* compare view: the whole canvas drags the divider */
+#canvas.is-compare { cursor: ew-resize; touch-action: none; }
+#canvas.is-compare:focus-visible { outline-offset: -2px; }
 
 /* ---- empty state (signature) ---- */
 .placeholder {

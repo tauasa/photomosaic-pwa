@@ -1,5 +1,5 @@
 /* Photomosaic service worker — offline-first app shell. */
-const CACHE = "photomosaic-v1";
+const CACHE = "photomosaic-v2";
 const SHELL = [
   "./",
   "./index.html",

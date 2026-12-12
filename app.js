@@ -21,6 +21,7 @@
   const progressLabel = $("progressLabel");
 
   const generateBtn = $("generateBtn");
+  const compareTab = $("compareTab");
   const downloadBtn = $("downloadBtn");
 
   const controls = {
@@ -36,6 +37,10 @@
   let targetBitmap = null;          // ImageBitmap of the source picture
   let tiles = [];                   // [{ id, bitmap, rgb:[r,g,b], uses }]
   let mosaicCanvas = null;          // full-resolution output
+  let mosaicSource = null;          // the target bitmap the mosaic was made from
+  let generatingSource = null;      // the target bitmap being turned into a mosaic
+  let comparePos = 0.5;             // compare divider, 0 (all mosaic) … 1 (all original)
+  let imageRect = null;             // where the current image sits on the canvas, CSS px
   let activeView = "target";
   let busy = false;
 
@@ -51,8 +56,9 @@
   async function loadTarget(file) {
     try {
       const bmp = await createImageBitmap(file);
-      targetBitmap?.close?.();
+      const old = targetBitmap;
       targetBitmap = bmp;
+      release(old);
       activeView = "target";
       setSeg("target");
       render();
@@ -79,6 +85,13 @@
     showProgress(false);
     tileCountEl.textContent = String(tiles.length);
     refresh();
+  }
+
+  /** Close a target bitmap once nothing shows or uses it. */
+  function release(bmp) {
+    if (bmp && bmp !== targetBitmap && bmp !== mosaicSource && bmp !== generatingSource) {
+      bmp.close?.();
+    }
   }
 
   async function decodeTile(file) {
@@ -127,6 +140,8 @@
     if (busy || !targetBitmap || !tiles.length) return;
     busy = true;
     setControlsEnabled(false);
+    const source = targetBitmap;    // a new target chosen mid-run doesn't change this mosaic
+    generatingSource = source;
 
     const cols = +controls.cols.value;
     const rows = +controls.rows.value;
@@ -142,7 +157,7 @@
     const sctx = small.getContext("2d", { willReadFrequently: true });
     sctx.imageSmoothingEnabled = true;
     sctx.imageSmoothingQuality = "high";
-    sctx.drawImage(targetBitmap, 0, 0, cols, rows);
+    sctx.drawImage(source, 0, 0, cols, rows);
     const cellData = sctx.getImageData(0, 0, cols, rows).data;
 
     const out = document.createElement("canvas");
@@ -172,6 +187,11 @@
     showProgress(false);
 
     mosaicCanvas = out;
+    const oldSource = mosaicSource;
+    mosaicSource = source;
+    generatingSource = null;
+    release(oldSource);
+    comparePos = 0.5;
     activeView = "mosaic";
     setSeg("mosaic");
     render();
@@ -192,15 +212,103 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
 
-    const src = activeView === "mosaic" ? mosaicCanvas : targetBitmap;
+    const compare = activeView === "compare";
+    const src = activeView === "target" ? targetBitmap : mosaicCanvas;
     updatePlaceholder(src);
     updateMeta();
+    updateCompareA11y(compare && !!src);
+    imageRect = null;
     if (!src) return;
 
     const scale = Math.min(cw / src.width, ch / src.height);
     const dw = src.width * scale, dh = src.height * scale;
+    const dx = (cw - dw) / 2, dy = (ch - dh) / 2;
+    imageRect = { x: dx, y: dy, w: dw, h: dh };
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(src, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    ctx.drawImage(src, dx, dy, dw, dh);
+    if (compare) drawCompare(dx, dy, dw, dh);
+  }
+
+  /** Original on the left of the divider, mosaic on the right, both filling the same frame. */
+  function drawCompare(dx, dy, dw, dh) {
+    const x = dx + dw * comparePos;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx, dy, x - dx, dh);
+    ctx.clip();
+    ctx.drawImage(mosaicSource, dx, dy, dw, dh);
+    ctx.restore();
+
+    // labels, each fading out as the divider covers it
+    ctx.font = "600 11px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    label("ORIGINAL", dx + 10, dy + 10, "left", x - dx);
+    label("MOSAIC", dx + dw - 10, dy + 10, "right", dx + dw - x);
+
+    // divider line + grip
+    ctx.fillStyle = "rgba(236, 238, 243, .95)";
+    ctx.fillRect(Math.round(x) - 1, dy, 2, dh);
+    const gy = dy + dh / 2, r = 16;
+    const gx = Math.min(dx + dw - r, Math.max(dx + r, x));   // keep the grip inside the frame
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#ECEEF3";
+    ctx.shadowColor = "rgba(0,0,0,.45)";
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#0E1014";
+    for (const s of [-1, 1]) {        // ‹ ›
+      ctx.beginPath();
+      ctx.moveTo(gx + s * 3, gy - 5);
+      ctx.lineTo(gx + s * 9, gy);
+      ctx.lineTo(gx + s * 3, gy + 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function label(text, x, y, align, room) {
+    const w = ctx.measureText(text).width + 16;
+    if (room < w + 20) return;          // the divider is over it
+    const left = align === "left" ? x : x - w;
+    ctx.fillStyle = "rgba(14, 16, 20, .72)";
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(left, y, w, 22, 6) : ctx.rect(left, y, w, 22);
+    ctx.fill();
+    ctx.fillStyle = "#ECEEF3";
+    ctx.textAlign = "left";
+    ctx.fillText(text, left + 8, y + 11);
+  }
+
+  function updateCompareA11y(on) {
+    canvas.classList.toggle("is-compare", on);
+    if (on) {
+      canvas.tabIndex = 0;
+      canvas.setAttribute("role", "slider");
+      canvas.setAttribute("aria-label", "Compare divider: original on the left, mosaic on the right");
+      canvas.setAttribute("aria-valuemin", "0");
+      canvas.setAttribute("aria-valuemax", "100");
+      canvas.setAttribute("aria-valuenow", String(Math.round(comparePos * 100)));
+      canvas.setAttribute("aria-valuetext", `${Math.round(comparePos * 100)}% original`);
+    } else {
+      canvas.removeAttribute("tabindex");
+      canvas.removeAttribute("role");
+      for (const a of ["aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) {
+        canvas.removeAttribute(a);
+      }
+      canvas.setAttribute("aria-label", "Preview");
+    }
+  }
+
+  function setComparePos(p) {
+    comparePos = Math.min(1, Math.max(0, p));
+    render();
+  }
+
+  function comparePosAt(clientX) {
+    const box = canvas.getBoundingClientRect();
+    return (clientX - box.left - imageRect.x) / imageRect.w;
   }
 
   function updatePlaceholder(src) {
@@ -220,7 +328,9 @@
   }
 
   function updateMeta() {
-    if (activeView === "mosaic" && mosaicCanvas) {
+    if (activeView === "compare" && mosaicCanvas) {
+      stageMeta.textContent = "Drag to compare";
+    } else if (activeView === "mosaic" && mosaicCanvas) {
       stageMeta.textContent = `${mosaicCanvas.width}×${mosaicCanvas.height}px · ${tiles.length} tiles`;
     } else if (activeView === "target" && targetBitmap) {
       stageMeta.textContent = `${targetBitmap.width}×${targetBitmap.height}px`;
@@ -236,6 +346,7 @@
   function refresh() {
     generateBtn.disabled = busy || !targetBitmap || !tiles.length;
     downloadBtn.disabled = !mosaicCanvas;
+    compareTab.disabled = !mosaicCanvas;
   }
 
   function setControlsEnabled(on) {
@@ -289,6 +400,32 @@
 
   document.querySelectorAll(".seg").forEach((s) =>
     s.addEventListener("click", () => { activeView = s.dataset.view; setSeg(activeView); render(); }));
+
+  // compare divider: drag with a mouse, pen or finger, or use the arrow keys
+  let dragging = false;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (activeView !== "compare" || !imageRect || e.button !== 0) return;
+    dragging = true;
+    canvas.setPointerCapture(e.pointerId);
+    setComparePos(comparePosAt(e.clientX));
+    e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragging && imageRect) setComparePos(comparePosAt(e.clientX));
+  });
+  const endDrag = () => { dragging = false; };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("keydown", (e) => {
+    if (activeView !== "compare" || !imageRect) return;
+    const step = e.shiftKey ? 0.1 : 0.02;
+    const keys = {
+      ArrowLeft: comparePos - step, ArrowDown: comparePos - step,
+      ArrowRight: comparePos + step, ArrowUp: comparePos + step,
+      Home: 0, End: 1,
+    };
+    if (e.key in keys) { setComparePos(keys[e.key]); e.preventDefault(); }
+  });
 
   // live range readouts
   const fmt = {
