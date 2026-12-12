@@ -70,21 +70,25 @@
 
   async function addTiles(fileList) {
     const files = [...fileList].filter((f) => f.type.startsWith("image/"));
-    if (!files.length) return;
+    if (files.length) await loadTiles(files, decodeTile);
+  }
 
+  /** Decode items into tiles a few at a time, with progress. Returns how many failed. */
+  async function loadTiles(items, decode, run = null) {
     showProgress(true);
-    let done = 0;
+    let done = 0, failed = 0;
     const batch = 8; // decode a few at a time
-    for (let i = 0; i < files.length; i += batch) {
-      const slice = files.slice(i, i + batch);
-      const loaded = await Promise.all(slice.map(decodeTile));
-      for (const t of loaded) if (t) tiles.push(t);
+    for (let i = 0; i < items.length && !run?.cancelled; i += batch) {
+      const slice = items.slice(i, i + batch);
+      const loaded = await Promise.all(slice.map(decode));
+      for (const t of loaded) t ? tiles.push(t) : failed++;
       done += slice.length;
-      setProgress(done / files.length, `${done}/${files.length}`);
+      setProgress(done / items.length, `${done}/${items.length}`);
     }
     showProgress(false);
     tileCountEl.textContent = String(tiles.length);
     refresh();
+    return failed;
   }
 
   /** Close a target bitmap once nothing shows or uses it. */
@@ -114,6 +118,176 @@
     }
     return [r / n, g / n, b / n];
   }
+
+  // ============================================================
+  // Google Photos — the Picker API, on when index.html carries a client ID.
+  // The token lives in memory only; picks download from Google straight to
+  // this page at tile size, like the desktop app's 256 px copies.
+  // ============================================================
+
+  const GOOGLE_CLIENT_ID =
+    document.querySelector('meta[name="google-client-id"]')?.content.trim() || "";
+  const PICKER_API = "https://photospicker.googleapis.com/v1";
+  const PICKER_SCOPE = "https://www.googleapis.com/auth/photospicker.mediaitems.readonly";
+  const PICK_SIZE = 256;
+  const googleBtn = $("googleBtn");
+  let tokenClient = null;
+  let accessToken = null, tokenExpires = 0;
+  let googleRun = null;              // { cancelled } while a pick is in progress
+
+  function initGoogle() {
+    if (!GOOGLE_CLIENT_ID) return;
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.onload = () => {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: PICKER_SCOPE,
+        callback: onGoogleToken,
+        error_callback: () => flashHint("Google sign-in was closed before it finished."),
+      });
+      googleBtn.hidden = false;
+    };
+    // Offline, or Google unreachable: the button stays hidden.
+    document.head.appendChild(s);
+  }
+
+  function onGoogleToken(resp) {
+    if (resp.error || !resp.access_token) {
+      flashHint("Google sign-in didn't complete, so no photos were added.");
+      return;
+    }
+    accessToken = resp.access_token;
+    tokenExpires = Date.now() + (Number(resp.expires_in || 3600) - 60) * 1000;
+    // Usually allowed straight after the sign-in popup; if not, ask for one more click.
+    startPicking(openPickerWindow());
+  }
+
+  function openPickerWindow() {
+    return window.open("", "gphotos-picker", "popup,width=1000,height=760");
+  }
+
+  function onGoogleClick() {
+    if (googleRun) { googleRun.cancelled = true; return; }
+    if (!accessToken || Date.now() > tokenExpires) {
+      tokenClient.requestAccessToken();
+      return;
+    }
+    startPicking(openPickerWindow()); // opened inside the click, so it isn't blocked
+  }
+
+  async function startPicking(win) {
+    if (!win) {
+      flashHint("Signed in to Google. Click Add from Google Photos again to choose photos.");
+      return;
+    }
+    const run = (googleRun = { cancelled: false });
+    setGoogleBusy(true);
+    let session = null;
+    try {
+      session = await pickerApi("POST", "/sessions", {});
+      win.location.href = session.pickerUri + "/autoclose";
+      flashHint("Choose photos in the Google Photos window, then select Done.");
+      const ready = await waitForPicks(session, run);
+      if (!ready) {
+        if (!run.cancelled) flashHint("Google Photos timed out before any photos were chosen.");
+        else flashHint("Google Photos cancelled.");
+        try { win.close(); } catch {}
+        return;
+      }
+      const items = await listPicked(session.id);
+      if (!items.length) { flashHint("No photos were chosen."); return; }
+      const failed = await loadTiles(items, decodeGoogleTile, run);
+      if (failed === items.length) {
+        flashHint("Google Photos returned your picks, but the browser couldn't download them.");
+      } else if (failed) {
+        flashHint(`${failed} of ${items.length} Google photos couldn't be downloaded.`);
+      } else {
+        flashHint(`Added ${items.length} photo${items.length === 1 ? "" : "s"} from Google Photos.`);
+      }
+    } catch (e) {
+      flashHint(e.message || "Google Photos didn't respond. Try again.");
+      try { win.close(); } catch {}
+    } finally {
+      if (session) pickerApi("DELETE", `/sessions/${encodeURIComponent(session.id)}`).catch(() => {});
+      googleRun = null;
+      setGoogleBusy(false);
+    }
+  }
+
+  async function pickerApi(method, path, body) {
+    const res = await fetch(PICKER_API + path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 401) {
+      accessToken = null;
+      throw new Error("Your Google sign-in expired. Click Add from Google Photos to sign in again.");
+    }
+    if (!res.ok) throw new Error(`Google Photos answered ${res.status}. Try again.`);
+    return method === "DELETE" ? null : res.json();
+  }
+
+  /** Poll the session until the user selects Done. Null on cancel or timeout. */
+  async function waitForPicks(session, run) {
+    const started = Date.now();
+    let s = session;
+    while (!run.cancelled) {
+      if (s.mediaItemsSet) return s;
+      const poll = Math.max(1000, durationMs(s.pollingConfig?.pollInterval, 5000));
+      const timeout = durationMs(s.pollingConfig?.timeoutIn, 0);
+      if (timeout && Date.now() - started > timeout) return null;
+      await sleep(poll);
+      if (run.cancelled) return null;
+      s = await pickerApi("GET", `/sessions/${encodeURIComponent(session.id)}`);
+    }
+    return null;
+  }
+
+  async function listPicked(sessionId) {
+    const items = [];
+    let pageToken = "";
+    do {
+      const q = `?sessionId=${encodeURIComponent(sessionId)}&pageSize=100` +
+        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
+      const page = await pickerApi("GET", "/mediaItems" + q);
+      for (const m of page.mediaItems || []) {
+        if (m.type === "PHOTO" && m.mediaFile?.baseUrl) items.push(m);
+      }
+      pageToken = page.nextPageToken || "";
+    } while (pageToken);
+    return items;
+  }
+
+  async function decodeGoogleTile(item) {
+    try {
+      const res = await fetch(`${item.mediaFile.baseUrl}=w${PICK_SIZE}-h${PICK_SIZE}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return null;
+      const bitmap = await createImageBitmap(await res.blob());
+      return { id: item.mediaFile.filename || item.id, bitmap, rgb: averageColor(bitmap), uses: 0 };
+    } catch {
+      return null;
+    }
+  }
+
+  /** "3.5s" → 3500. */
+  function durationMs(text, fallback) {
+    const m = /^([\d.]+)s$/.exec(text || "");
+    return m ? Math.round(parseFloat(m[1]) * 1000) : fallback;
+  }
+
+  function setGoogleBusy(on) {
+    googleBtn.textContent = on ? "Cancel Google Photos" : "Add from Google Photos";
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ============================================================
   // Mosaic engine
@@ -394,6 +568,7 @@
   targetInput.addEventListener("change", (e) => { if (e.target.files[0]) loadTarget(e.target.files[0]); });
   tilesInput.addEventListener("change", (e) => addTiles(e.target.files));
   folderInput.addEventListener("change", (e) => addTiles(e.target.files));
+  googleBtn.addEventListener("click", onGoogleClick);
 
   generateBtn.addEventListener("click", generate);
   downloadBtn.addEventListener("click", download);
@@ -478,5 +653,6 @@
   }
 
   // first paint
+  initGoogle();
   render();
 })();
