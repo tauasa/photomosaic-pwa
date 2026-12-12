@@ -1,5 +1,6 @@
 /* Photomosaic service worker — offline-first app shell. */
-const CACHE = "photomosaic-v2";
+const CACHE = "photomosaic-v3";
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const SHELL = [
   "./",
   "./index.html",
@@ -52,7 +53,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cross-origin (e.g. web fonts): stale-while-revalidate, best effort.
+  // Google sign-in, the Photos Picker and picked photos always go to the network:
+  // a cached session status would never change, and a token must never be cached.
+  if (!FONT_HOSTS.includes(url.hostname)) return;
+
+  // Web fonts: stale-while-revalidate, best effort.
   event.respondWith(
     caches.match(req).then((hit) => {
       const net = fetch(req).then((res) => {
