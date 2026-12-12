@@ -144,6 +144,9 @@ body::before {
 }
 
 .hint { margin: 0; color: var(--haze); font-size: 12.5px; }
+.legal { margin: 2px 0 0; text-align: center; font-size: 11px; color: var(--haze); }
+.legal a { color: var(--haze); text-decoration: none; }
+.legal a:hover { color: var(--paper); text-decoration: underline; }
 .readout { margin: 2px 0 0; color: var(--haze); font-size: 13px; }
 .readout b { color: var(--paper); }
 
