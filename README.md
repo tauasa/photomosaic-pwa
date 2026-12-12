@@ -33,6 +33,8 @@ python3 -m http.server 8080
    opens your photo library or camera.
 3. Tune the **grid**: columns × rows, cell size, colour blend, and anti-repeat.
 4. **Generate mosaic**, then **Download PNG**.
+5. **Compare** — drag the divider across the picture to see the original on the left and the
+   mosaic on the right. The arrow keys move it too.
 
 Tip: more tiles and a higher *blend* both improve how faithful the result looks; *anti-repeat* trades a little colour accuracy for more variety in which photos get used.
 

@@ -82,12 +82,14 @@
         <div class="segmented" role="tablist" aria-label="View">
           <button class="seg is-active" data-view="target" role="tab">Target</button>
           <button class="seg" data-view="mosaic" role="tab">Mosaic</button>
+          <button class="seg" data-view="compare" role="tab" id="compareTab" disabled
+                  title="Generate a mosaic to compare it with the original">Compare</button>
         </div>
         <span class="stage__meta mono" id="stageMeta"></span>
       </div>
 
       <div class="canvas-wrap" id="canvasWrap">
-        <canvas id="canvas"></canvas>
+        <canvas id="canvas" aria-label="Preview"></canvas>
         <div class="placeholder" id="placeholder">
           <span class="placeholder__grid" aria-hidden="true"></span>
           <p class="placeholder__title">Start with a target image</p>
