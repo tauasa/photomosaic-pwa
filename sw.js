@@ -1,5 +1,5 @@
 /* Photomosaic service worker — offline-first app shell. */
-const CACHE = "photomosaic-v3";
+const CACHE = "photomosaic-v4";
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const SHELL = [
   "./",
