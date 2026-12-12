@@ -327,6 +327,7 @@ input[type="range"]::-moz-range-thumb {
   gap: 12px;
   height: 6px;
 }
+.progress[hidden] { display: none; }
 .progress__bar {
   height: 6px;
   flex: 1;
