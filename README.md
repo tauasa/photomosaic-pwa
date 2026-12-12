@@ -45,7 +45,7 @@ Tip: more tiles and a higher *blend* both improve how faithful the result looks;
 
 *Add from Google Photos* opens Google's photo picker, the same way the desktop app does. You sign in to Google in a popup, choose photos in Google's own window, and select **Done**. Each pick is downloaded from Google straight to your browser at 256 px and becomes a tile. Nothing goes to any other server. The sign-in token stays in the page's memory and is gone when you close or reload it. Picks aren't saved between visits.
 
-The button only appears once the app has a Google OAuth client ID. To set one up:
+The button only appears when `index.html` carries a Google OAuth client ID. The one in this repo works when the app is served from `http://localhost:8765`, so run it with `python3 -m http.server 8765` and open `http://localhost:8765`. To serve it from anywhere else, add that origin to the client or use your own:
 
 1. In the [Google Cloud Console](https://console.cloud.google.com), enable the **Google Photos Picker API** for your project and configure its OAuth consent screen.
 2. Create an **OAuth client ID** of type **Web application**. Under *Authorized JavaScript origins*, add every origin the app is served from, such as `http://localhost:8080` and your HTTPS host.
