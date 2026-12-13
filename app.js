@@ -3,6 +3,11 @@
 (() => {
   "use strict";
 
+  // The release number is the ?v= on this script's own link in index.html,
+  // which is bumped with sw.js's CACHE on every release.
+  const APP_VERSION =
+    (document.currentScript && new URL(document.currentScript.src).searchParams.get("v")) || "dev";
+
   // ---- element refs ----
   const $ = (id) => document.getElementById(id);
   const canvas = $("canvas");
@@ -607,6 +612,16 @@
   progressDialog.addEventListener("cancel", (e) => {   // Esc
     e.preventDefault();
     cancelProgress();
+  });
+
+  // ---- about dialog (opened from the copyright notice) ----
+  const aboutDialog = $("aboutDialog");
+  $("aboutVersion").textContent = APP_VERSION;
+  $("aboutBtn").addEventListener("click", () => aboutDialog.showModal());
+  aboutDialog.addEventListener("click", (e) => {   // click on the backdrop closes it
+    const r = aboutDialog.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) aboutDialog.close();
   });
 
   function flashHint(msg) {

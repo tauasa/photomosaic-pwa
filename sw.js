@@ -1,12 +1,12 @@
 /* Photomosaic service worker — offline-first app shell. */
 // Bump with the ?v= on app.js and styles.css in index.html.
-const CACHE = "photomosaic-v7";
+const CACHE = "photomosaic-v8";
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=7",
-  "./app.js?v=7",
+  "./styles.css?v=8",
+  "./app.js?v=8",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
