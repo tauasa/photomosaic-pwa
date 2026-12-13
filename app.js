@@ -16,9 +16,12 @@
   const folderInput = $("folderInput");
 
   const tileCountEl = $("tileCount");
-  const progress = $("progress");
+  const progressDialog = $("progressDialog");
+  const progressTitle = $("progressTitle");
+  const progressSub = $("progressSub");
   const progressBar = $("progressBar");
   const progressLabel = $("progressLabel");
+  const progressCancel = $("progressCancel");
 
   const generateBtn = $("generateBtn");
   const compareTab = $("compareTab");
@@ -70,12 +73,22 @@
 
   async function addTiles(fileList) {
     const files = [...fileList].filter((f) => f.type.startsWith("image/"));
-    if (files.length) await loadTiles(files, decodeTile);
+    if (!files.length) return;
+    const run = { cancelled: false };
+    const before = tiles.length;
+    openProgress("Loading photos", "", () => { run.cancelled = true; });
+    await loadTiles(files, decodeTile, run);
+    closeProgress();
+    if (run.cancelled) {
+      const added = tiles.length - before;
+      flashHint(`Stopped. Added ${added} of ${files.length} photo${files.length === 1 ? "" : "s"}.`);
+    }
   }
 
-  /** Decode items into tiles a few at a time, with progress. Returns how many failed. */
+  /** Decode items into tiles a few at a time, with progress. Returns how many failed.
+      Stops after the current few when run.cancelled is set; what loaded stays. */
   async function loadTiles(items, decode, run = null) {
-    showProgress(true);
+    setProgress(0, `0/${items.length}`);
     let done = 0, failed = 0;
     const batch = 8; // decode a few at a time
     for (let i = 0; i < items.length && !run?.cancelled; i += batch) {
@@ -85,7 +98,6 @@
       done += slice.length;
       setProgress(done / items.length, `${done}/${items.length}`);
     }
-    showProgress(false);
     tileCountEl.textContent = String(tiles.length);
     refresh();
     return failed;
@@ -169,7 +181,7 @@
   }
 
   function onGoogleClick() {
-    if (googleRun) { googleRun.cancelled = true; return; }
+    if (googleRun) return;
     if (!accessToken || Date.now() > tokenExpires) {
       tokenClient.requestAccessToken();
       return;
@@ -183,12 +195,13 @@
       return;
     }
     const run = (googleRun = { cancelled: false });
-    setGoogleBusy(true);
+    openProgress("Waiting for Google Photos",
+      "Choose photos in the Google Photos window, then select Done.",
+      () => { run.cancelled = true; }, true);
     let session = null;
     try {
       session = await pickerApi("POST", "/sessions", {});
       win.location.href = session.pickerUri + "/autoclose";
-      flashHint("Choose photos in the Google Photos window, then select Done.");
       const ready = await waitForPicks(session, run);
       if (!ready) {
         if (!run.cancelled) flashHint("Google Photos timed out before any photos were chosen.");
@@ -198,8 +211,12 @@
       }
       const items = await listPicked(session.id);
       if (!items.length) { flashHint("No photos were chosen."); return; }
+      openProgress("Adding photos from Google Photos", "", () => { run.cancelled = true; });
+      const before = tiles.length;
       const failed = await loadTiles(items, decodeGoogleTile, run);
-      if (failed === items.length) {
+      if (run.cancelled) {
+        flashHint(`Stopped. Added ${tiles.length - before} of ${items.length} Google photos.`);
+      } else if (failed === items.length) {
         flashHint("Google Photos returned your picks, but the browser couldn't download them.");
       } else if (failed) {
         flashHint(`${failed} of ${items.length} Google photos couldn't be downloaded.`);
@@ -212,7 +229,7 @@
     } finally {
       if (session) pickerApi("DELETE", `/sessions/${encodeURIComponent(session.id)}`).catch(() => {});
       googleRun = null;
-      setGoogleBusy(false);
+      closeProgress();
     }
   }
 
@@ -283,10 +300,6 @@
     return m ? Math.round(parseFloat(m[1]) * 1000) : fallback;
   }
 
-  function setGoogleBusy(on) {
-    googleBtn.textContent = on ? "Cancel Google Photos" : "Add from Google Photos";
-  }
-
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ============================================================
@@ -342,8 +355,11 @@
 
     for (const t of tiles) t.uses = 0;
 
-    showProgress(true);
-    for (let ry = 0; ry < rows; ry++) {
+    const run = { cancelled: false };
+    openProgress("Generating mosaic", `${cols} × ${rows} cells from ${tiles.length} tiles`,
+      () => { run.cancelled = true; });
+    setProgress(0, "0%");
+    for (let ry = 0; ry < rows && !run.cancelled; ry++) {
       for (let cx = 0; cx < cols; cx++) {
         const i = (ry * cols + cx) * 4;
         const rgb = [cellData[i], cellData[i + 1], cellData[i + 2]];
@@ -358,7 +374,18 @@
       setProgress((ry + 1) / rows, `${Math.round(((ry + 1) / rows) * 100)}%`);
       await raf(); // keep the UI responsive
     }
-    showProgress(false);
+    closeProgress();
+
+    if (run.cancelled) {          // keep whatever mosaic was there before
+      generatingSource = null;
+      release(source);
+      busy = false;
+      setControlsEnabled(true);
+      refresh();
+      render();
+      flashHint("Mosaic cancelled.");
+      return;
+    }
 
     mosaicCanvas = out;
     const oldSource = mosaicSource;
@@ -533,14 +560,54 @@
       s.classList.toggle("is-active", s.dataset.view === view));
   }
 
-  function showProgress(on) {
-    progress.hidden = !on;
-    if (!on) setProgress(0, "");
+  // The progress dialog: modal, with a Cancel button (Esc cancels too). It opens only
+  // if the work is still going after a moment, so quick jobs don't flash it.
+  let onProgressCancel = null;
+  let progressTimer = 0;
+
+  function openProgress(title, sub, onCancel, indeterminate = false) {
+    progressTitle.textContent = title;
+    progressSub.textContent = sub;
+    onProgressCancel = onCancel;
+    progressCancel.disabled = false;
+    progressCancel.textContent = "Cancel";
+    progressBar.classList.toggle("is-indeterminate", indeterminate);
+    if (indeterminate) { progressBar.style.setProperty("--p", "0%"); progressLabel.textContent = ""; }
+    if (!progressDialog.open && !progressTimer) {
+      progressTimer = setTimeout(() => {
+        progressTimer = 0;
+        if (onProgressCancel && !progressDialog.open) progressDialog.showModal();
+      }, 250);
+    }
   }
+
+  function closeProgress() {
+    clearTimeout(progressTimer);
+    progressTimer = 0;
+    onProgressCancel = null;
+    if (progressDialog.open) progressDialog.close();
+  }
+
   function setProgress(p, label) {
-    progressBar.style.setProperty("--p", `${Math.round(p * 100)}%`);
+    progressBar.classList.remove("is-indeterminate");
+    const pct = Math.round(p * 100);
+    progressBar.style.setProperty("--p", `${pct}%`);
+    progressBar.setAttribute("aria-valuenow", String(pct));
     progressLabel.textContent = label;
   }
+
+  function cancelProgress() {
+    if (!onProgressCancel) return;
+    onProgressCancel();
+    progressCancel.disabled = true;
+    progressCancel.textContent = "Cancelling…";
+  }
+
+  progressCancel.addEventListener("click", cancelProgress);
+  progressDialog.addEventListener("cancel", (e) => {   // Esc
+    e.preventDefault();
+    cancelProgress();
+  });
 
   function flashHint(msg) {
     stageMeta.textContent = msg;
