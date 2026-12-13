@@ -147,6 +147,16 @@ body::before {
 .legal { margin: 2px 0 0; text-align: center; font-size: 11px; color: var(--haze); }
 .legal a { color: var(--haze); text-decoration: none; }
 .legal a:hover { color: var(--paper); text-decoration: underline; }
+/* ---- copyright, bottom-right ---- */
+.copyright {
+  position: relative;
+  z-index: 1;
+  padding: 4px 14px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-size: 11px;
+  color: var(--haze);
+}
 .readout { margin: 2px 0 0; color: var(--haze); font-size: 13px; }
 .readout b { color: var(--paper); }
 
