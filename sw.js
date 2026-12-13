@@ -1,11 +1,12 @@
 /* Photomosaic service worker — offline-first app shell. */
-const CACHE = "photomosaic-v5";
+// Bump with the ?v= on app.js and styles.css in index.html.
+const CACHE = "photomosaic-v6";
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
+  "./styles.css?v=6",
+  "./app.js?v=6",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -15,7 +16,10 @@ const SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    // cache: "reload" skips the browser's HTTP cache, so a new worker never stores old files.
+    caches.open(CACHE)
+      .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 
