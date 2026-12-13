@@ -323,14 +323,35 @@ input[type="range"]::-moz-range-thumb {
 }
 .placeholder__sub { margin: 0; color: var(--haze); max-width: 320px; }
 
-/* ---- progress ---- */
+/* ---- progress dialog ---- */
+.progress-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--paper);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+}
+.progress-dialog::backdrop {
+  background: rgba(14, 16, 20, .62);
+  backdrop-filter: blur(3px);
+}
+.progress-dialog__title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+}
+.progress-dialog__sub { margin: 0 0 18px; color: var(--haze); font-size: 13px; min-height: 1.5em; }
+.progress-dialog .btn { margin-top: 20px; }
+
 .progress {
   display: flex;
   align-items: center;
   gap: 12px;
   height: 6px;
 }
-.progress[hidden] { display: none; }
 .progress__bar {
   height: 6px;
   flex: 1;
@@ -348,6 +369,15 @@ input[type="range"]::-moz-range-thumb {
   transition: width .12s linear;
 }
 .progress__label { color: var(--haze); font-size: 11px; min-width: 52px; text-align: right; }
+/* no known amount yet: a band slides along the track */
+.progress__bar.is-indeterminate::after {
+  width: 30%;
+  animation: slide 1.3s var(--ease) infinite;
+}
+@keyframes slide {
+  from { left: -30%; }
+  to { left: 100%; }
+}
 
 /* ---- focus ---- */
 :focus-visible {

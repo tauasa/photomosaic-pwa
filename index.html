@@ -106,13 +106,18 @@
           <p class="placeholder__sub">Then add the photos to build it from — or drop an image here.</p>
         </div>
       </div>
-
-      <div class="progress" id="progress" hidden>
-        <div class="progress__bar" id="progressBar"></div>
-        <span class="progress__label mono" id="progressLabel"></span>
-      </div>
     </section>
   </main>
+
+  <dialog class="progress-dialog" id="progressDialog" aria-labelledby="progressTitle">
+    <h2 class="progress-dialog__title" id="progressTitle"></h2>
+    <p class="progress-dialog__sub" id="progressSub"></p>
+    <div class="progress">
+      <div class="progress__bar" id="progressBar" role="progressbar" aria-labelledby="progressTitle"></div>
+      <span class="progress__label mono" id="progressLabel"></span>
+    </div>
+    <button class="btn btn--block btn--ghost" id="progressCancel">Cancel</button>
+  </dialog>
 
   <!-- hidden pickers -->
   <input type="file" id="targetInput" accept="image/*" hidden />
