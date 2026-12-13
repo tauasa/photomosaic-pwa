@@ -157,6 +157,15 @@ body::before {
   font-size: 11px;
   color: var(--haze);
 }
+.copyright__link {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.copyright__link:hover { color: var(--paper); text-decoration: underline; }
 .readout { margin: 2px 0 0; color: var(--haze); font-size: 13px; }
 .readout b { color: var(--paper); }
 
@@ -334,7 +343,8 @@ input[type="range"]::-moz-range-thumb {
 .placeholder__sub { margin: 0; color: var(--haze); max-width: 320px; }
 
 /* ---- progress dialog ---- */
-.progress-dialog {
+.progress-dialog,
+.about-dialog {
   width: min(420px, calc(100vw - 32px));
   padding: 22px 22px 18px;
   border: 1px solid var(--line);
@@ -343,7 +353,8 @@ input[type="range"]::-moz-range-thumb {
   color: var(--paper);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
 }
-.progress-dialog::backdrop {
+.progress-dialog::backdrop,
+.about-dialog::backdrop {
   background: rgba(14, 16, 20, .62);
   backdrop-filter: blur(3px);
 }
@@ -355,6 +366,17 @@ input[type="range"]::-moz-range-thumb {
 }
 .progress-dialog__sub { margin: 0 0 18px; color: var(--haze); font-size: 13px; min-height: 1.5em; }
 .progress-dialog .btn { margin-top: 20px; }
+
+.about-dialog { width: min(360px, calc(100vw - 32px)); text-align: center; }
+.about-dialog__icon { display: block; margin: 0 auto 10px; border-radius: 12px; }
+.about-dialog__title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 19px; }
+.about-dialog__version { margin: 2px 0 10px; color: var(--teal); font-size: 12px; }
+.about-dialog__sub { margin: 0 0 16px; color: var(--haze); font-size: 13px; }
+.about-dialog__links { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; }
+.about-dialog__links a { color: var(--paper); text-decoration: none; }
+.about-dialog__links a:hover { color: var(--teal); text-decoration: underline; }
+.about-dialog__copy { margin: 0; color: var(--haze); font-size: 11px; }
+.about-dialog .btn { margin-top: 18px; }
 
 .progress {
   display: flex;
