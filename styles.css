@@ -376,6 +376,8 @@ input[type="range"]::-moz-range-thumb {
 .about-dialog__links a { color: var(--paper); text-decoration: none; }
 .about-dialog__links a:hover { color: var(--teal); text-decoration: underline; }
 .about-dialog__copy { margin: 0; color: var(--haze); font-size: 11px; }
+.about-dialog__copy a { color: var(--teal); text-decoration: none; }
+.about-dialog__copy a:hover { text-decoration: underline; }
 .about-dialog .btn { margin-top: 18px; }
 
 .progress {
