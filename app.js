@@ -3,10 +3,10 @@
 (() => {
   "use strict";
 
-  // The release number is the ?v= on this script's own link in index.html,
-  // which is bumped with sw.js's CACHE on every release.
-  const APP_VERSION =
-    (document.currentScript && new URL(document.currentScript.src).searchParams.get("v")) || "dev";
+  // Shown in the About dialog. Matches the desktop app's version (pom.xml in
+  // tauasa/photomosaic): change it by hand when that changes. It is not the
+  // cache number; see "Versions" in README.md.
+  const APP_VERSION = "1.0.2";
 
   // ---- element refs ----
   const $ = (id) => document.getElementById(id);

@@ -85,3 +85,12 @@ Generation runs in row-sized chunks with a frame yield between rows, so the prog
 - **Lab / CIEDE2000** matching for more faithful colour.
 - A **k-d tree** over tile signatures for big libraries.
 - **File System Access API** to remember a chosen tile folder between sessions.
+
+---
+
+## Versions
+
+Two numbers, kept apart:
+
+- **The app version** is `APP_VERSION` at the top of `app.js`, shown in the About dialog. It matches the desktop app's version, `<version>` in [tauasa/photomosaic](https://github.com/tauasa/photomosaic)'s `pom.xml`, and is changed by hand when that changes.
+- **The cache number** is `CACHE` in `sw.js` and the `?v=` on both links in `index.html`. It goes up on every release that changes `app.js` or `styles.css`, all three together, so browsers drop their cached copies.
